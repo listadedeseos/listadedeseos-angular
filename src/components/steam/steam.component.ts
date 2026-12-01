@@ -1,5 +1,5 @@
 import { Component, Input, SimpleChanges, ChangeDetectionStrategy, ChangeDetectorRef, OnInit } from '@angular/core';
-import { environment } from '../../environments/environment';
+import { Subscription } from 'rxjs';
 import { Utils } from '../../utils/utils';
 import { ApiService } from '../../apiConnection/ApiService';
 import { AuthenticationService } from '../../apiConnection/authentication.service';
@@ -43,50 +43,57 @@ export class SteamComponent {
     this.isLogged = this.authenticationService.isLogged
   }
 
+  private request?: Subscription
+
   ngOnInit() {
     this.isLogged = this.authenticationService.isLogged
-    console.log('SteamComponent ngOnInit - list:', this.list)
   }
 
   ngOnChanges(changes: SimpleChanges) {
-    let production = environment.production
-
-    console.log('SteamComponent ngOnChanges - username:', this.username)
-
-    if (production && this.username) {
+    // Only a different Steam account or list needs new data (not e.g. isMyWishList flipping). This
+    // GET only reads the database, so it also runs in development (it used to be production-only,
+    // which left the widget on its loading skeleton forever under `ng serve`)
+    if ((changes['username'] || changes['wishlistId']) && this.username && this.wishlistId) {
       this.getSteam()
     }
   }
 
-  getSteam(refresh = false) {
-    this.loading = true
-    this.cdr.detectChanges()
+  ngOnDestroy() {
+    this.request?.unsubscribe()
+  }
 
-    console.log('getSteam called - before request list:', this.list)
+  getSteam(refresh = false) {
+    // A newer request replaces any one still in flight, so an older answer can't overwrite it
+    this.request?.unsubscribe()
+
+    this.loading = true
+    this.cdr.markForCheck()
+
     let refreshUrl = refresh ? '/refresh/' : '/'
     let filters = this.size > 0 ? '?size=' + this.size : ''
 
     let url = Utils.urls.steam + refreshUrl + this.wishlistId + filters
 
-    this.apiService.getPetition(url).subscribe({
+    this.request = this.apiService.getPetition(url).subscribe({
       next: (value: any) => {
-        console.log('Steam API response:', value)
-        // Force array creation with spread operator
-        this.list = [...(Array.isArray(value.list) ? value.list : [])]
-        this.uuidList = value.uuid ?? ''
+        if (Array.isArray(value?.list)) {
+          this.list = [...value.list]
+          this.uuidList = value.uuid ?? this.uuidList
+        } else if (refresh) {
+          // An answer without a list must not wipe the games already on screen
+          Utils.ToastUtils.error('No se han podido refrescar los juegos', 'Se muestran los últimos importados.')
+        }
         this.loading = false
-        console.log('Steam List updated:', this.list)
-        console.log('Steam List length:', this.list.length)
-        // Mark for check and detect changes
         this.cdr.markForCheck()
-        this.cdr.detectChanges()
       },
-      error: (error) => {
-        console.error('Error loading steam products:', error)
+      error: () => {
+        // Keep whatever was on screen: a failed refresh (Steam down, private profile, rate limit)
+        // used to empty the widget even though the stored games were untouched
         this.loading = false
-        this.list = []
+        Utils.ToastUtils.error(
+          refresh ? 'No se han podido refrescar los juegos' : 'No se han podido cargar los juegos de Steam',
+          'Inténtalo de nuevo en un momento.')
         this.cdr.markForCheck()
-        this.cdr.detectChanges()
       }
     })
   }

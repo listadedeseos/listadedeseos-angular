@@ -18,8 +18,11 @@ Backend is a separate REST API (not in this repo), consumed via `ApiService`. Lo
 ## Tech stack
 
 - **Angular 21**, standalone components only (no NgModules), `ChangeDetectionStrategy.OnPush` +
-  manual `ChangeDetectorRef.markForCheck()/detectChanges()` — this codebase does **not** use Angular
-  signals.
+  manual `ChangeDetectorRef.markForCheck()/detectChanges()`, on a **zoneless** app
+  (`provideZonelessChangeDetection`). Signals are used only for `WishListComponent`'s view state
+  (`status`/`products`/skeleton reveal, see the 2026-12-01 changelog entries); the rest of the app is
+  still property + `ChangeDetectorRef` based. Loading placeholders use the `.skeleton` Tailwind component
+  (shimmer, defined as a plugin in `tailwind.config.js`) and content entrances use `motion-safe:animate-enter`.
 - **Tailwind CSS 3** for all styling (`tailwind.config.js`), utility classes written inline in
   templates. Component `.scss` files are mostly empty/unused; prefer Tailwind classes over new SCSS.
 - **RxJS** for async (HTTP calls return `Observable`s from `ApiService`).
@@ -43,6 +46,11 @@ Backend is a separate REST API (not in this repo), consumed via `ApiService`. Lo
   (`getPetition`/`getById`/`save`/`deleteById`). `JwtInterceptor` attaches the auth token,
   `ErrorInterceptor` handles HTTP errors, `AuthenticationService` tracks the logged-in user,
   `AuthGuard` guards routes. `Utils.urls` (`src/utils/utils.ts`) centralizes API endpoint paths.
+  Every failed call rethrows an `ApiError` (exported from `ErrorInterceptor.ts`: `status`, `message`,
+  raw `body`, `user` getter for the unverified-login answer) — branch on `error.status` (only 404 means
+  "doesn't exist"; 0/429/5xx are transient). A 401 on a request that carried a token clears the session
+  and goes to `/login` (no `location.reload()`); 403 never logs out. The stored session is read through
+  `AuthenticationService.readStoredUser()`, which drops corrupted values and expired JWTs (`exp` claim).
 - **Pages** (`src/pages/`): route-level components (dashboard, wish-list, login/register, profile,
   contact, steam/amazon integrations, verify email, etc).
 - **Components** (`src/components/`): reusable/shared pieces (header, footer, product card, modals —
@@ -807,3 +815,76 @@ which should run after each change to this repo and append an entry here.
   emit `toggleReserve` and the parent reserves as before; `dismiss()` (X, Cancelar, Escape, backdrop) does
   nothing. The card's `confirming` state was removed. Verified with Playwright (mocked API, 1280/375px):
   cancelling sends no request, confirming sends one and the card flips to reserved.
+- 2026-12-01 — **Fixed intermittent rendering failures** found by an investigation of the front + the Laravel log
+  (which showed a client hammering the API at exactly the 60 req/min throttle for 9 minutes).
+  Frontend: `WishListComponent.getWishList()` cancels the request still in flight (switching lists fast
+  painted the older answer), resets `loading`/`isMyWishList`, and on error only treats a **404** as "not
+  found" (owner falls back once to their first list, guests go to the dashboard); any other failure (offline,
+  429, 5xx) shows an in-page "No se ha podido cargar la lista" block with **Reintentar** instead of redirecting
+  guests or retrying endlessly (the old error handler looped forever when the fallback list also failed).
+  `/list` no longer sticks on the skeleton if `GET wishlist` fails. The deadline only renders when `date_end`
+  parses (`validDateEnd`), since an invalid value made the DatePipe throw. `ErrorInterceptor` now rethrows
+  `ApiError` (see Architecture) and no longer reloads the page on 401 / logs out on 403; `AuthGuard` and
+  `JwtInterceptor` use `AuthenticationService` and ignore expired tokens. Steam/Amazon widgets: fetch in
+  development too (they were production-only, so `ng serve` showed skeletons forever), refetch only when the
+  account/list input changes, cancel stale requests, keep the current items when a load/refresh fails (it used
+  to empty them), "Refrescar" is owner-only, and "Ver más" shows when `list.length > 6`.
+  Backend (Laravel): rate limiter keys logged-in users by JWT `sub` (180/min) and anonymous ones by IP
+  (120/min) — `$request->user()` is always null with the custom JWT, so everyone behind one IP/proxy shared
+  60/min (if production sits behind a proxy, also configure `TrustProxies::$proxies`); `JwtAuth::checkToken`
+  returns false for malformed tokens instead of a 500; Steam/Amazon `refresh` answer 404 (no list) / 403 (not
+  the owner) with real status codes and, on success, the same shape as the GET (stored ids, `is_reserved`,
+  `?size=`) instead of the raw Steam payload; external `Http` calls have timeouts; `GET wishlist/{username}`
+  now returns `isMain` like the uuid route. New `tests/Feature/RenderStabilityTest.php` (suite 77/77) and
+  Karma `src/apiConnection/session-and-errors.spec.ts` (13/13). Verified with Playwright (mocked API): guest
+  429 → retry block → retry renders; guest 404 → dashboard; owner offline → exactly one request, no loop;
+  expired token → `/login` with no request carrying it.
+  (`src/apiConnection/*`, `src/pages/wish-list/*`, `src/components/{steam,amazon}/*`,
+  `src/components/wishlist-form/wishlist-form.component.ts`)
+- 2026-12-01 — Wish-list page loading state + entrance animation. While `loading`, the hero shows a skeleton
+  (theme pill, title, measurement pills, deadline block; `role=status` "Cargando la lista…") instead of the
+  generic "Mi Lista de Deseos" title and the previous list's banner, and the products section is shown to
+  guests too with its 12-card skeleton, a placeholder count pill and button placeholders (the share buttons,
+  floating share button and Steam/Amazon panels are hidden until the list arrives, since the share link and
+  linked accounts aren't known yet). When the data lands, the hero rises in (`animate-fadeup`), the banner
+  fades in (`animate-fadein`), and product cards come in one after another via `[style.animation-delay.ms]`
+  (stagger capped at 12 cards); all behind `motion-safe:` so reduced-motion users get no movement. New
+  `fadeup`/`fadein` animations in `tailwind.config.js`. Verified with Playwright (API response held back):
+  skeleton visible, then staggered cards ending at full opacity, no errors.
+  (`src/pages/wish-list/wish-list.component.html`, `tailwind.config.js`)
+- 2026-12-01 — **Skeleton → data choreography on the wish-list page, driven by signals** (supersedes the
+  `fadeup`/`animate-pulse` approach of the previous entry; `fadeup` was removed from the Tailwind config).
+  `WishListComponent` now keeps its view state in signals: `status` (`loading`/`ready`/`error`), `products`
+  (all product edits — add, edit, delete, reserve — go through `products.update`, immutably), and derived
+  `isLoading`/`loadError`/`productCount`/`skeletonLeaving` computeds. An `effect` keeps the skeletons mounted
+  `SKELETON_EXIT_MS` (220ms) after loading ends so they fade out on top of the entering content
+  (crossfade in place), and turns on `revealing` so the first cards stagger in (`enterDelay`: 35ms steps,
+  capped at 10 cards, 280ms `animate-enter` = 6px rise + fade, expo-out curve); cards added later appear
+  without delay, and the `@for` is tracked by `item.id`, so reserving/editing a product updates its card in
+  place without replaying the entrance. Skeletons copy the real markup's type sizes/paddings with
+  transparent text, so a product skeleton card has exactly the real `CardComponent`'s box (verified equal
+  x/width/height at 1440/375px); the products skeleton becomes an absolute overlay while leaving (clipped to
+  the real grid). The hero skeleton shares a grid cell with the hero content and stays as an invisible height
+  spacer afterwards, so the hero never shrinks: measured transition CLS is 0 for lists without a theme (the
+  common case — themes are admin-only); a themed list still grows once for its badge + subtitle (CLS
+  ≈ 0.03 desktop / 0.06 mobile, under the 0.1 "good" threshold). New `.skeleton` Tailwind component (plugin):
+  swatch block with a white sweep attached to the viewport, so all placeholders shimmer as one wave
+  (`.skeleton-idle` stops it). `prefers-reduced-motion: reduce`: no shimmer, no crossfade (skeleton removed at
+  once), no entrance/stagger. The Steam/Amazon widgets' placeholders use `.skeleton` and their cards
+  `animate-enter` too. Verified with Playwright (API response held back as a slow network, layout-shift
+  PerformanceObserver, `reducedMotion: 'reduce'` emulation). (`src/pages/wish-list/wish-list.component.{ts,html}`,
+  `tailwind.config.js`, `src/components/{steam,amazon}/*.component.html`)
+- 2026-12-01 — **Compact wish-list hero that shrinks into place when the data loads** (supersedes the "hero never
+  shrinks / invisible spacer" part of the previous entry). While loading, the hero shows the big skeleton (`py-14`);
+  the loaded hero is now compact (`py-7`, title `text-3xl md:text-4xl`, measurements as one line of small chips,
+  then the original deadline card — "Fecha límite" + "Quedan"/"Finalizado", kept in its previous style on
+  request — and the theme subtitle `text-sm`). On reveal,
+  `WishListComponent.collapseHero()` reads the hero box height (`#heroBox`, via `viewChild`) before the content
+  renders, then in `afterNextRender` animates `height` from it to the compact content's height (480ms, expo-out,
+  FLIP-style) and releases the inline height afterwards; the skeleton fades out as a clipped absolute overlay and
+  the content settles in from `scale(1.08)` (`animate-settle`, new in `tailwind.config.js`). Measured: 318→135px
+  desktop / 425→195px mobile (with measurements + deadline), 318→97px for a title-only list. Reduced motion: no
+  height animation or settle, the compact hero just replaces the skeleton. The hero's vertical padding moved from
+  the `<section>` into the box, so `ThemeConfig.baseClasses.hero` no longer has `py-14`. Content below moves up with
+  the collapse — intended, so the transition no longer has the 0-CLS property of the previous entry.
+  (`src/pages/wish-list/wish-list.component.{ts,html}`, `src/enum/theme.ts`, `tailwind.config.js`)

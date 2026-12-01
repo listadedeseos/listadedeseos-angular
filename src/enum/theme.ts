@@ -88,7 +88,8 @@ export const ThemeConfig = {
   // Base classes for components
   baseClasses: {
     badge: 'inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide',
-    hero: 'relative py-14 px-4 overflow-hidden border-b border-line',
+    // No vertical padding: WishListComponent's hero box owns it, so it can animate the collapse
+    hero: 'relative px-4 overflow-hidden border-b border-line',
     page: 'min-h-screen',
   },
 

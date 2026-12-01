@@ -8,7 +8,7 @@
         Amazon
     </a>
 
-    @if(isLogged){
+    @if(isMyWishList){
     <button
         class="group ml-auto inline-flex items-center gap-2 px-3 py-2 border border-line rounded-lg bg-white text-muted-dark text-sm font-semibold hover:border-ink hover:text-ink transition-colors duration-200"
         (click)="refresh()">
@@ -25,12 +25,12 @@
     <!-- Loading Cards -->
     @if(loading){
     @for(item of [].constructor(6); track $index){
-    <div class="animate-pulse bg-white border border-line-card rounded-lg p-3">
-        <div class="aspect-square bg-swatch rounded-lg mb-2"></div>
-        <div class="h-2 rounded w-20 bg-swatch mb-2"></div>
+    <div aria-hidden="true" class="bg-white border border-line-card rounded-lg p-3">
+        <div class="aspect-square skeleton rounded-lg mb-2"></div>
+        <div class="h-2 rounded w-20 skeleton mb-2"></div>
         <div class="space-y-1">
-            <div class="h-4 rounded bg-swatch"></div>
-            <div class="h-4 rounded bg-swatch"></div>
+            <div class="h-4 rounded skeleton"></div>
+            <div class="h-4 rounded skeleton"></div>
         </div>
     </div>
     }
@@ -42,7 +42,7 @@
     @for(counter of [].constructor(list.length>6 && showMore ? 6 : list.length); track $index){
 
     <!-- See more button -->
-    @if($index == 5 && list.length == 7 && showMore){
+    @if($index == 5 && list.length > 6 && showMore){
 
     <a [routerLink]="['/list', uuidList, 'amazon']"
         class="h-full flex flex-col items-center justify-center gap-2 border border-line-card rounded-lg text-muted-dark hover:border-ink hover:text-ink transition-colors duration-200 text-sm font-semibold">
@@ -54,7 +54,7 @@
 
     }@else{
 
-    <app-card [principalUrl]="list[$index].amazon_url" [img]="list[$index].img" [name]="list[$index].name"
+    <app-card class="motion-safe:animate-enter" [style.animation-delay.ms]="$index * 35" [principalUrl]="list[$index].amazon_url" [img]="list[$index].img" [name]="list[$index].name"
         [price]="list[$index].price" [count]="list[$index].count" principalLabelString="Amazon"
         [isReserved]="list[$index].is_reserved" [isLogged]="isLogged" [isMyWishList]="isMyWishList"
         (toggleReserve)="reserveGame(list[$index].id)"></app-card>

@@ -1,4 +1,5 @@
 /** @type {import('tailwindcss').Config} */
+const plugin = require('tailwindcss/plugin')
 
 module.exports = {
   content: [
@@ -99,8 +100,30 @@ module.exports = {
         twinkle: 'twinkle 1.8s ease-in-out infinite',
         // Modal busy overlay: stays invisible for quick requests, so fast loads don't flash
         'fadein-delayed': 'fadein 0.2s ease-out 0.3s both',
+        // Wish list content entering once its data arrives (cards add a staggered animation-delay).
+        // 280ms is mirrored by WishListComponent.ENTER_MS. Expo-out curve: quick start, soft landing.
+        enter: 'enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        fadein: 'fadein 0.6s ease-out both',
+        // Compact wish-list hero settling in from slightly larger while its box shrinks (same curve and length
+        // as WishListComponent.HERO_COLLAPSE_MS)
+        settle: 'settle 480ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        // Light sweep across `.skeleton` blocks (see the plugin below)
+        shimmer: 'shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite',
       },
       keyframes: {
+        enter: {
+          '0%': { opacity: '0', transform: 'translateY(6px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        settle: {
+          '0%': { opacity: '0', transform: 'scale(1.08)' },
+          '100%': { opacity: '1', transform: 'scale(1)' },
+        },
+        // Moves a 200%-wide highlight from off-screen left to off-screen right
+        shimmer: {
+          '0%': { backgroundPosition: '150% 0' },
+          '100%': { backgroundPosition: '-50% 0' },
+        },
         fadein: {
           '0%': { opacity: '0' },
           '100%': { opacity: '1' },
@@ -118,5 +141,29 @@ module.exports = {
     },
   },
 
-  plugins: [],
+  plugins: [
+    // `.skeleton`: placeholder block in the swatch tone with a soft light sweep. The highlight is attached
+    // to the viewport (`background-attachment: fixed`), so every block on the page shimmers as one
+    // continuous wave instead of each block running its own. Static under prefers-reduced-motion.
+    plugin(({ addComponents, theme }) => {
+      addComponents({
+        '.skeleton': {
+          backgroundColor: theme('colors.swatch.DEFAULT'),
+          backgroundImage: 'linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%)',
+          backgroundSize: '200% 100%',
+          backgroundRepeat: 'no-repeat',
+          backgroundAttachment: 'fixed',
+          animation: theme('animation.shimmer'),
+          '@media (prefers-reduced-motion: reduce)': {
+            animation: 'none',
+            backgroundImage: 'none',
+          },
+        },
+        // Skeletons kept around after loading (fading out, or as invisible height spacers): stop the sweep
+        '.skeleton-idle .skeleton': {
+          animation: 'none',
+        },
+      })
+    }),
+  ],
 }

@@ -22,11 +22,49 @@ export class AuthenticationService {
     private router: Router,
     private apiService: ApiService
   ) {
-    this.currentUserSubject = new BehaviorSubject<User>(
-      JSON.parse(localStorage.getItem('currentUser')!)
-    );
+    this.currentUserSubject = new BehaviorSubject<User>(AuthenticationService.readStoredUser()!);
     this.currentUser = this.currentUserSubject.asObservable();
     this.setRoles();
+  }
+
+  /**
+   * The user saved in localStorage, or null when there's none, it can't be parsed (a corrupted value
+   * used to make this service, and every page injecting it, fail to build) or its token has expired
+   * (the API would answer 401 to every private call, so the page used to render and then bounce).
+   */
+  static readStoredUser(): User | null {
+    let user: any = null;
+    try {
+      user = JSON.parse(localStorage.getItem('currentUser') ?? 'null');
+    } catch {
+      user = null;
+    }
+
+    if (!user || typeof user !== 'object' || !user.token || AuthenticationService.isTokenExpired(user.token)) {
+      localStorage.removeItem('currentUser');
+      return null;
+    }
+    return user;
+  }
+
+  // Reads the JWT's `exp` claim (seconds). An unreadable token counts as expired.
+  static isTokenExpired(token: string): boolean {
+    try {
+      const payload = token.replace(/^Bearer /, '').split('.')[1];
+      const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+      const exp = JSON.parse(json).exp;
+      return typeof exp === 'number' && exp * 1000 <= Date.now();
+    } catch {
+      return true;
+    }
+  }
+
+  // The token can expire while the tab stays open: re-checked by AuthGuard on each navigation
+  hasValidSession(): boolean {
+    if (this.isLogged && AuthenticationService.readStoredUser() === null) {
+      this.clearSession();
+    }
+    return this.isLogged;
   }
 
   public get currentUserValue(): User {
@@ -91,13 +129,16 @@ export class AuthenticationService {
       );
   }
 
-  logout() {
-    // remove user from local storage to log user out
+  // Forgets the session without navigating (also used by ErrorInterceptor on a 401)
+  clearSession() {
     localStorage.removeItem('currentUser');
 
     this.currentUserSubject.next(null!);
     this.setRoles();
+  }
 
+  logout() {
+    this.clearSession();
     this.router.navigate(['/login']);
   }
 }

@@ -1,5 +1,5 @@
 import { Component, Input, SimpleChanges, ChangeDetectionStrategy, ChangeDetectorRef, OnInit } from '@angular/core';
-import { environment } from '../../environments/environment';
+import { Subscription } from 'rxjs';
 import { Utils } from '../../utils/utils';
 import { ApiService } from '../../apiConnection/ApiService';
 import { AuthenticationService } from '../../apiConnection/authentication.service';
@@ -41,51 +41,59 @@ export class AmazonComponent {
     private cdr: ChangeDetectorRef
   ) { }
 
+  private request?: Subscription
+
   ngOnInit() {
     this.isLogged = this.authenticationService.isLogged
-    console.log('AmazonComponent ngOnInit - list:', this.list)
   }
 
   ngOnChanges(changes: SimpleChanges) {
-    let production = environment.production
     this.isLogged = this.authenticationService.isLogged
 
-    console.log('AmazonComponent ngOnChanges - wishlistId:', this.wishlistId)
-
-    if (production && this.wishlistId) {
+    // Only a different Amazon list or wish list needs new data (not e.g. isMyWishList flipping). This
+    // GET only reads the database, so it also runs in development (it used to be production-only,
+    // which left the widget on its loading skeleton forever under `ng serve`)
+    if ((changes['amazonWishlistId'] || changes['wishlistId']) && this.wishlistId) {
       this.getAmazon()
     }
   }
 
+  ngOnDestroy() {
+    this.request?.unsubscribe()
+  }
+
   getAmazon(refresh = false) {
+    // A newer request replaces any one still in flight, so an older answer can't overwrite it
+    this.request?.unsubscribe()
+
     this.loading = true
-    this.cdr.detectChanges()
-    
-    console.log('getAmazon called - before request list:', this.list)
+    this.cdr.markForCheck()
+
     let refreshUrl = refresh ? '/refresh/' : '/'
     let filters = this.size > 0 ? '?size=' + this.size : ''
 
     let url = Utils.urls.amazon + refreshUrl + this.wishlistId + filters
 
-    this.apiService.getPetition(url).subscribe({
+    this.request = this.apiService.getPetition(url).subscribe({
       next: (value: any) => {
-        console.log('Amazon API response:', value)
-        // Force array creation with spread operator
-        this.list = [...(Array.isArray(value.list) ? value.list : [])]
-        this.uuidList = value.uuid || ''
+        if (Array.isArray(value?.list)) {
+          this.list = [...value.list]
+          this.uuidList = value.uuid || this.uuidList
+        } else if (refresh) {
+          // An answer without a list must not wipe the products already on screen
+          Utils.ToastUtils.error('No se han podido refrescar los productos', 'Se muestran los últimos importados.')
+        }
         this.loading = false
-        console.log('Amazon List updated:', this.list)
-        console.log('Amazon List length:', this.list.length)
-        // Mark for check and detect changes
         this.cdr.markForCheck()
-        this.cdr.detectChanges()
       },
-      error: (error) => {
-        console.error('Error loading amazon products:', error)
+      error: () => {
+        // Keep whatever was on screen: a failed refresh (Amazon 503, rate limit) used to empty the
+        // widget even though the stored products were untouched
         this.loading = false
-        this.list = []
+        Utils.ToastUtils.error(
+          refresh ? 'No se han podido refrescar los productos' : 'No se han podido cargar los productos de Amazon',
+          'Inténtalo de nuevo en un momento.')
         this.cdr.markForCheck()
-        this.cdr.detectChanges()
       }
     })
   }

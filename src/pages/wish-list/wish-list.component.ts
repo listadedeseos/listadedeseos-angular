@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, ChangeDetectorRef, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, ChangeDetectionStrategy, ChangeDetectorRef, OnInit, OnDestroy, inject, signal, computed, effect, viewChild, ElementRef, Injector, afterNextRender } from '@angular/core';
 import { ActivatedRoute, Route, Router, RouterModule } from '@angular/router';
 import { ApiService } from '../../apiConnection/ApiService';
 import { Utils } from '../../utils/utils';
@@ -14,6 +14,8 @@ import { WishlistFormComponent } from '../../components/wishlist-form/wishlist-f
 import { DatePipe } from '@angular/common';
 import { CustomDeleteComponent } from '../../components/customDelete/customDelete.component';
 import { SAUModalService } from '@some-angular-utils/modal';
+import { Subscription } from 'rxjs';
+import { ApiError } from '../../apiConnection/ErrorInterceptor';
 
 @Component({
   imports: [
@@ -42,7 +44,127 @@ export class WishListComponent {
 
   private sauModalService = inject(SAUModalService);
 
-  public loading = true
+  // ---- Loading state & skeleton -> data choreography (signals) ----
+  //
+  // `status` is the single source of truth. Everything the template needs is derived from it:
+  //   loading -> skeletons in the layout flow, shimmering
+  //   ready   -> real content mounts with a short staggered entrance (`animate-enter`), while the effect
+  //              below keeps the skeletons mounted SKELETON_EXIT_MS longer as a fading absolute overlay
+  //              (`skeletonLeaving`), so skeleton and content crossfade in place instead of swapping
+  //   error   -> in-page retry block
+  // The stagger only applies during that reveal (`revealing`): a product added later appears at once.
+
+  /** Skeleton fade-out (matches `duration-200` in the template, plus a frame of slack) */
+  static readonly SKELETON_EXIT_MS = 220
+  /** Gap between consecutive cards entering, and how many cards get an increasing delay */
+  static readonly STAGGER_MS = 35
+  static readonly STAGGER_CAP = 10
+  /** Entrance animation length (keep in sync with `animation.enter` in tailwind.config.js) */
+  static readonly ENTER_MS = 280
+
+  readonly status = signal<'loading' | 'ready' | 'error'>('loading')
+  readonly isLoading = computed(() => this.status() === 'loading')
+  readonly loadError = computed(() => this.status() === 'error')
+
+  readonly products = signal<any[]>([])
+  readonly productCount = computed(() => this.products().length)
+
+  /** Skeletons stay in the DOM a little after loading ends, to fade out on top of the entering content */
+  readonly skeletonMounted = signal(true)
+  readonly skeletonLeaving = computed(() => !this.isLoading() && this.skeletonMounted())
+  /** True while the first cards are entering: drives the stagger delays */
+  readonly revealing = signal(false)
+
+  /** Placeholder cards: one full row on desktop, so a short list barely changes the section height */
+  readonly skeletonCards = [0, 1, 2, 3, 4, 5]
+
+  private readonly prefersReducedMotion =
+    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  private readonly revealEffect = effect((onCleanup) => {
+    if (this.isLoading()) {
+      this.skeletonMounted.set(true)
+      this.revealing.set(false)
+      return
+    }
+
+    if (this.prefersReducedMotion) {
+      // No crossfade and no stagger: the content simply replaces the skeleton
+      this.skeletonMounted.set(false)
+      return
+    }
+
+    this.revealing.set(true)
+    const W = WishListComponent
+    const exit = setTimeout(() => this.skeletonMounted.set(false), W.SKELETON_EXIT_MS)
+    const reveal = setTimeout(() => this.revealing.set(false), W.STAGGER_CAP * W.STAGGER_MS + W.ENTER_MS + 50)
+    onCleanup(() => { clearTimeout(exit); clearTimeout(reveal) })
+  })
+
+  // ---- Hero collapse: big skeleton hero -> compact loaded hero ----
+
+  /** Height animation of the hero box (keep in sync with the curve in collapseHero) */
+  static readonly HERO_COLLAPSE_MS = 480
+
+  private readonly injector = inject(Injector)
+  private readonly heroBox = viewChild<ElementRef<HTMLElement>>('heroBox')
+
+  /**
+   * Animates the hero box from `fromHeight` (the skeleton's, measured before the content rendered) to the
+   * compact content's natural height, then hands the height back to the layout (`height: ''`), so later
+   * changes (countdown, edits) size it normally. FLIP-style: the box gets its old height, then the new one
+   * in the next style pass, and the CSS transition interpolates between them.
+   */
+  private collapseHero(fromHeight: number | undefined) {
+    if (!fromHeight || this.prefersReducedMotion) return
+
+    afterNextRender({
+      write: () => {
+        const box = this.heroBox()?.nativeElement
+        if (!box) return
+
+        const toHeight = box.offsetHeight // natural height of the compact content (skeleton is an overlay now)
+        if (Math.abs(toHeight - fromHeight) < 2) return
+
+        const release = () => {
+          box.style.transition = ''
+          box.style.height = ''
+          box.removeEventListener('transitionend', onEnd)
+        }
+        const onEnd = (event: TransitionEvent) => {
+          if (event.target === box && event.propertyName === 'height') release()
+        }
+
+        box.style.height = fromHeight + 'px'
+        void box.offsetHeight // commit the start height before setting the end one
+        box.style.transition = `height ${WishListComponent.HERO_COLLAPSE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+        box.style.height = toHeight + 'px'
+        box.addEventListener('transitionend', onEnd)
+        setTimeout(release, WishListComponent.HERO_COLLAPSE_MS + 120) // in case transitionend never fires
+      },
+    }, { injector: this.injector })
+  }
+
+  /** Measurement chips of the compact hero (only the ones the owner filled in) */
+  get measurementChips(): { label: string, value: string }[] {
+    const m = this.measurements ?? {}
+    return [
+      { label: 'Altura', value: m.height ? m.height + ' cm' : '' },
+      { label: 'Camiseta', value: m.shirt_size ?? '' },
+      { label: 'Pantalón', value: m.pant_size ?? '' },
+      { label: 'Calzado', value: m.shoe_size ?? '' },
+    ].filter(chip => chip.value !== '' && chip.value !== null)
+  }
+
+  get hasMeasurements(): boolean {
+    return this.measurementChips.length > 0
+  }
+
+  /** Entrance delay of the card at `index` (0 outside the initial reveal) */
+  enterDelay(index: number): number {
+    return this.revealing() ? Math.min(index, WishListComponent.STAGGER_CAP) * WishListComponent.STAGGER_MS : 0
+  }
+
   private uuid = ''
   public username = ''
   private wishListName = ''
@@ -58,6 +180,7 @@ export class WishListComponent {
   public urlToShare = ''
   private ownerUsername = ''
   private dateCounterInterval: ReturnType<typeof setInterval> | undefined
+  private wishListSubscription?: Subscription
 
   public showReserveButton = CardComponent.showReserveButton;
 
@@ -97,6 +220,7 @@ export class WishListComponent {
 
   ngOnDestroy() {
     this.routeSubsrciption.unsubscribe()
+    this.wishListSubscription?.unsubscribe()
     clearInterval(this.dateCounterInterval)
   }
 
@@ -124,78 +248,118 @@ export class WishListComponent {
           if (this.uuid == null) {
             this.uuid = this.allWishList[0]?.uuid
             if (getWishList) {
-              this.getWishList()
+              if (this.uuid) {
+                this.getWishList()
+              } else {
+                // no lists at all (as before: nothing to show here)
+                this.router.navigateByUrl('/', { replaceUrl: true })
+              }
             }
           }
 
           this.cdr.markForCheck()
           this.cdr.detectChanges()
         },
+        error: () => {
+          // On /list this request is what loads the page, so it must not stay on the skeleton
+          if (getWishList) {
+            this.status.set('error')
+          }
+        },
       })
     }
   }
 
-  getWishList() {
-    this.loading = true
-    this.cdr.detectChanges()
+  /**
+   * Loads the list on screen. A previous request still in flight is cancelled, so switching lists
+   * quickly can't paint an older response over the newer one.
+   *
+   * Only a 404 means "this list doesn't exist": the owner falls back once to their first list,
+   * anyone else goes to the dashboard. Any other failure (no connection, 429 rate limit, 5xx) is
+   * transient and shows an in-page error with a retry button. It used to redirect guests to the
+   * dashboard and send the owner into an endless retry loop.
+   */
+  getWishList(isFallback = false) {
+    this.wishListSubscription?.unsubscribe()
+
+    this.status.set('loading')
 
     let url = this.uuid ?
       Utils.urls.wishlist + '/uuid/' + this.uuid :
       Utils.urls.wishlist + '/' + this.username + (this.wishListName ? '/' + encodeURIComponent(this.wishListName) : '')
 
-    this.apiService.getPetition(url).subscribe({
+    this.wishListSubscription = this.apiService.getPetition(url).subscribe({
       next: (value: any) => {
-        this.measurements = { ...value.measurements }
+        this.measurements = { ...value?.measurements }
 
-        if (value.wishlist) {
+        if (value?.wishlist) {
           this.wishListId = value.wishlist.id
           this.wishlist = { ...value.wishlist }
+          this.products.set(Array.isArray(value.wishlist.products) ? value.wishlist.products : [])
 
           this.dateCounter(this.wishlist.date_end)
         }
 
-        this.isMainWishlist = value.isMain
-        this.ownerUsername = value.username
-        this.urlToShare = '@' + value.username + (this.isMainWishlist ? '' : '/' + encodeURIComponent(WishListComponent.slug(this.wishlist.name)))
+        this.isMainWishlist = !!value?.isMain
+        this.ownerUsername = value?.username ?? ''
+        this.urlToShare = '@' + this.ownerUsername + (this.isMainWishlist ? '' : '/' + encodeURIComponent(WishListComponent.slug(this.wishlist.name)))
 
-        if (this.isLogged && value.username == this.authenticationService.currentUserValue.username) {
-          this.isMyWishList = true
+        this.isMyWishList = this.isLogged && !!this.ownerUsername
+          && this.ownerUsername == this.authenticationService.currentUserValue?.username
+        if (this.isMyWishList) {
           this.getAllWishList()
         }
 
+        // Last: everything the content needs is in place when the reveal starts. The hero's current (skeleton)
+        // height is read first, before the compact content renders, so its collapse can be animated
+        const heroFrom = this.heroBox()?.nativeElement.offsetHeight
+        this.status.set('ready')
+        this.collapseHero(heroFrom)
         this.cdr.markForCheck()
-        this.cdr.detectChanges()
       },
 
-      error: () => {
-        // redirect to first wish list if not found
-        if (this.allWishList.length > 0) {
-          this.uuid = this.allWishList[0].uuid
-          this.getWishList()
+      error: (error: ApiError) => {
+        const fallbackUuid = this.allWishList[0]?.uuid
+        if (error?.status === 404 && !isFallback && fallbackUuid && fallbackUuid !== this.uuid) {
+          // The owner's list is gone: show their first one instead (only once)
+          this.uuid = fallbackUuid
+          this.getWishList(true)
+
+        } else if (error?.status === 404) {
+          this.router.navigateByUrl('/', { replaceUrl: true });
 
         } else {
-          // redirect to dashboard if no wish lists
-          this.router.navigateByUrl('/', {
-            replaceUrl: true
-          });
+          // In-page block with a retry button (see the template's `loadError()` section)
+          this.status.set('error')
         }
+
+        this.cdr.markForCheck()
       },
-
-      complete: () => {
-        this.loading = false
-        this.cdr.detectChanges()
-      }
-
     })
   }
 
-  deleteWishList(id: number) {
-    this.loading = true
+  retryLoad() {
+    if (this.uuid || this.username) {
+      this.getWishList()
+    } else {
+      // /list: the page starts from the user's lists
+      this.status.set('loading')
+      this.getAllWishList(true)
+    }
+  }
 
+  // Shown with the DatePipe only when it can be parsed: an invalid value would make the pipe throw
+  // and break the whole template
+  get validDateEnd(): string | null {
+    const value = this.wishlist?.date_end
+    return value && !isNaN(Date.parse(value)) ? value : null
+  }
+
+  deleteWishList(id: number) {
+    // Doesn't touch `status`: deleting a list from "Mis listas" must not flash the product skeleton
     this.apiService.deleteById(Utils.urls.wishlist, id).subscribe({
       next: (value: any) => {
         this.allWishList = [...this.allWishList.filter((wishList: any) => wishList.id != id)]
-        this.loading = false
 
         if (this.uuid == value.wishList.uuid) {
 
@@ -211,8 +375,6 @@ export class WishListComponent {
       },
       error: () => {
         Utils.ToastUtils.error('Error', 'No se ha podido eliminar la lista de deseos')
-        this.loading = false
-        this.cdr.detectChanges()
       }
     })
   }
@@ -240,16 +402,12 @@ export class WishListComponent {
   }
 
   productUpdate(response: any, id: number = 0) {
-    if (id != 0) { // Update product
-      const index = this.wishlist.products.findIndex((product: any) => product.id == id)
-      this.wishlist.products[index] = { ...this.wishlist.products[index], ...response.product }
+    if (id != 0) { // Update product: same id, so its card is updated in place (no entrance replay)
+      this.products.update(list => list.map(product => product.id == id ? { ...product, ...response.product } : product))
 
-    } else {
-      this.wishlist.products = [...(this.wishlist.products || []), response.product]
+    } else { // New product: a new tracked id, so only this card animates in
+      this.products.update(list => [...list, response.product])
     }
-
-    this.cdr.markForCheck()
-    this.cdr.detectChanges()
   }
 
   openDeleteProductModal(id: number) {
@@ -260,21 +418,15 @@ export class WishListComponent {
   }
 
   deleteProduct(id: number) {
-    this.wishlist.products = this.wishlist.products.filter((product: any) => product.id != id)
-    this.cdr.markForCheck()
-    this.cdr.detectChanges()
+    this.products.update(list => list.filter(product => product.id != id))
   }
 
   reserveProduct(id: number) {
     this.apiService.save(Utils.urls.product, '', id + '/reserve').subscribe({
       next: (value: any) => {
 
-        const product = this.wishlist.products.find((product: any) => product.id == id)
-        if (product) {
-          product.is_reserved = value.product.is_reserved
-          this.cdr.markForCheck()
-          this.cdr.detectChanges()
-        }
+        this.products.update(list => list.map(product =>
+          product.id == id ? { ...product, is_reserved: value.product.is_reserved } : product))
         Utils.reserveFeedback(!!value.product?.is_reserved, this.isMyWishList)
 
       },
