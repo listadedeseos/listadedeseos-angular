@@ -1,0 +1,58 @@
+<div class="rounded-xl bg-cream-alt overflow-hidden">
+    <!-- Modal header -->
+    <div class="flex items-center gap-3 justify-between border-b border-line-soft px-6 py-[18px] bg-white">
+        <h3 class="font-serif font-medium text-xl text-ink">
+            Comparte tu lista
+        </h3>
+
+        <button type="button" aria-label="Cerrar"
+            class="w-[30px] h-[30px] flex items-center justify-center border border-line rounded-lg bg-white text-muted hover:border-ink hover:text-ink transition-colors duration-200"
+            (click)="close()">
+            <fa-icon [icon]="['fas', 'xmark']" class="text-sm"></fa-icon>
+        </button>
+    </div>
+
+    <!-- Modal body -->
+    <div class="p-6 flex flex-col gap-5">
+
+        <p class="text-sm text-muted text-center -mt-1">
+            Quien reciba el enlace verá tu lista y podrá reservar regalos.
+        </p>
+
+        <!-- Enlace + copiar -->
+        <div class="flex items-center gap-2 border border-line rounded-xl bg-white py-1.5 pl-3.5 pr-1.5">
+            <span class="flex-1 min-w-0 text-sm text-ink truncate">{{ url }}</span>
+            <button type="button" [cdkCopyToClipboard]="url" (click)="copied()"
+                class="shrink-0 inline-flex items-center gap-1.5 bg-ink text-cream rounded-lg px-3 py-2 text-sm font-semibold hover:bg-ink-hover transition-colors duration-200">
+                <fa-icon [icon]="['fas', 'copy']"></fa-icon>
+                Copiar
+            </button>
+        </div>
+
+        <!-- Código QR con el logo en el centro -->
+        <div class="flex flex-col items-center gap-2">
+            <div class="p-3 bg-white border border-line rounded-2xl">
+                <canvas #qr width="220" height="220" class="block w-[180px] h-[180px]" role="img"
+                    aria-label="Código QR para abrir la lista"></canvas>
+            </div>
+            <span class="text-xs text-muted-light">Escanéalo para abrir la lista</span>
+        </div>
+    </div>
+
+    <!-- Modal footer -->
+    <div class="flex justify-end gap-2.5 border-t border-line-soft px-6 py-4 bg-white">
+        @if (canNativeShare) {
+        <button type="button" (click)="nativeShare()"
+            class="px-4.5 py-2.5 bg-primary-500 text-white font-semibold rounded-lg hover:bg-primary-600 transition-colors duration-200 inline-flex items-center gap-2">
+            <fa-icon [icon]="['fas', 'share-nodes']"></fa-icon>
+            Compartir
+        </button>
+        }
+
+        <button type="button" [cdkCopyToClipboard]="url" (click)="copied()"
+            class="px-4.5 py-2.5 border border-line-strong text-ink font-semibold rounded-lg hover:border-ink transition-colors duration-200 bg-transparent inline-flex items-center gap-2">
+            <fa-icon [icon]="['fas', 'copy']"></fa-icon>
+            Copiar enlace
+        </button>
+    </div>
+</div>

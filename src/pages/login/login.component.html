@@ -1,10 +1,15 @@
 @if(loading){ <app-loading></app-loading> }
 <section class="min-h-screen overflow-hidden relative bg-cream">
     <div class="flex flex-col items-center justify-center px-6 py-8 mx-auto min-h-screen lg:py-0 relative z-10">
-        <!-- Logo y título -->
-        <div class="flex items-center mb-8 gap-3">
+        <!-- Marca: logo + nombre, coherente con la cabecera y el pie -->
+        <div class="flex flex-col items-center mb-8">
+            <svg viewBox="0 0 100 100" class="w-14 h-14 mb-3" aria-hidden="true">
+                <circle cx="50" cy="50" r="50" class="fill-logo-seal" />
+                <circle cx="50" cy="50" r="45" fill="none" class="stroke-white" stroke-width="4" />
+                <path d="M50 18 L56 44 L82 50 L56 56 L50 82 L44 56 L18 50 L44 44 Z" class="fill-logo-spark" />
+            </svg>
             <h1 class="font-serif font-normal text-4xl md:text-5xl text-ink tracking-tight">
-                LISTA DE DESEOS
+                Lista de Deseos
             </h1>
         </div>
 

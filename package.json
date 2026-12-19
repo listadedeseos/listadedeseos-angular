@@ -41,6 +41,7 @@
     "@some-angular-utils/modal": "^0.0.3",
     "@some-angular-utils/table": "^0.1.30",
     "ngx-toastr-notifier": "^21.0.11",
+    "qrcode": "^1.5.4",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
@@ -50,6 +51,7 @@
     "@angular/compiler-cli": "^21.2.23",
     "@playwright/test": "^1.64.1",
     "@types/jasmine": "~5.1.0",
+    "@types/qrcode": "^1.5.6",
     "jasmine-core": "~5.8.0",
     "karma": "~6.4.0",
     "karma-chrome-launcher": "~3.2.0",

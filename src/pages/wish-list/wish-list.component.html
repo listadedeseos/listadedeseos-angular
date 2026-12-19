@@ -235,7 +235,7 @@
         } @else {
         <div class="flex flex-wrap items-center gap-2 motion-safe:animate-fadein">
           <!-- Share Button -->
-          <button [cdkCopyToClipboard]="getwishListUrl()" (click)="urlCopied()" title="Copiar enlace para compartir" aria-label="Copiar enlace para compartir"
+          <button type="button" (click)="openShareModal()" title="Compartir lista" aria-label="Compartir lista"
             class="px-3 py-2 border border-line rounded-lg text-muted-dark text-sm font-semibold hover:border-ink hover:text-ink transition-colors duration-200 flex items-center gap-2">
             <fa-icon [icon]="['fas', 'share-nodes']"></fa-icon>
             <span class="hidden md:inline">Compartir</span>
@@ -317,29 +317,60 @@
         </app-card>
         } @empty {
         <!-- Empty State -->
-        @if(isMyWishList || !(wishlist.steam_username || wishlist.amazon_wishlist_id)){
-        <div class="col-span-full flex flex-col items-center justify-center py-16 motion-safe:animate-enter">
+        @if(isMyWishList){
+        <!-- Onboarding: first-use guide shown to the owner of an empty list -->
+        <div class="col-span-full flex flex-col items-center justify-center py-12 motion-safe:animate-enter">
           <div
             class="w-16 h-16 bg-swatch rounded-full flex items-center justify-center text-swatch-text mb-4">
             <fa-icon [icon]="['fas', 'gift']" class="text-2xl"></fa-icon>
           </div>
-          <h3 class="font-serif text-xl text-ink mb-2">No hay productos</h3>
-          <p class="text-muted text-center max-w-md mb-6">
-            Comienza añadiendo productos a tu lista de deseos para compartir con otros
-          </p>
+          <h3 class="font-serif text-xl text-ink mb-1">Empieza tu lista en 3 pasos</h3>
+          <p class="text-muted text-center max-w-md mb-7">Aún no hay regalos. Así funciona:</p>
 
-          @if(isMyWishList){
+          <ol class="flex flex-col gap-4 text-left w-full max-w-md mb-8">
+            <li class="flex gap-3">
+              <span class="w-7 h-7 shrink-0 rounded-full bg-ink text-cream font-serif text-sm flex items-center justify-center">1</span>
+              <div>
+                <div class="font-semibold text-ink">Añade productos</div>
+                <div class="text-sm text-muted">Pega un enlace o escribe nombre, precio e imagen. También desde Steam o Amazon.</div>
+              </div>
+            </li>
+            <li class="flex gap-3">
+              <span class="w-7 h-7 shrink-0 rounded-full bg-ink text-cream font-serif text-sm flex items-center justify-center">2</span>
+              <div>
+                <div class="font-semibold text-ink">Comparte el enlace</div>
+                <div class="text-sm text-muted">Envía tu enlace a familia y amigos con el botón «Compartir».</div>
+              </div>
+            </li>
+            <li class="flex gap-3">
+              <span class="w-7 h-7 shrink-0 rounded-full bg-ink text-cream font-serif text-sm flex items-center justify-center">3</span>
+              <div>
+                <div class="font-semibold text-ink">Tus invitados reservan</div>
+                <div class="text-sm text-muted">Marcan en secreto lo que regalan, para que nada se repita.</div>
+              </div>
+            </li>
+          </ol>
+
           <div class="flex flex-col sm:flex-row gap-3">
-            <button (click)="openProductModal()" aria-label="Añadir producto"
+            <button (click)="openProductModal()"
               class="px-6 py-3 bg-primary-500 text-white font-semibold rounded-lg hover:bg-primary-600 transition-colors duration-200">
-              Añadir producto
+              Añadir mi primer producto
             </button>
             <button (click)="openWishlistModal(wishListId)"
               class="px-6 py-3 bg-transparent text-ink font-semibold rounded-lg border border-line-strong hover:border-ink transition-colors duration-200">
               Configurar lista
             </button>
           </div>
-          }
+        </div>
+        } @else if(!(wishlist.steam_username || wishlist.amazon_wishlist_id)){
+        <!-- Guest viewing an empty list -->
+        <div class="col-span-full flex flex-col items-center justify-center py-16 motion-safe:animate-enter">
+          <div
+            class="w-16 h-16 bg-swatch rounded-full flex items-center justify-center text-swatch-text mb-4">
+            <fa-icon [icon]="['fas', 'gift']" class="text-2xl"></fa-icon>
+          </div>
+          <h3 class="font-serif text-xl text-ink mb-2">No hay productos</h3>
+          <p class="text-muted text-center max-w-md">Esta lista todavía no tiene regalos.</p>
         </div>
         }
         }
@@ -382,7 +413,7 @@
 
   <!-- Floating Share Button (hidden while loading: the share link isn't known yet) -->
   @if(!isLoading()){
-  <button [cdkCopyToClipboard]="getwishListUrl()" (click)="urlCopied()" title="Copiar enlace para compartir" aria-label="Copiar enlace para compartir"
+  <button type="button" (click)="openShareModal()" title="Compartir lista" aria-label="Compartir lista"
     class="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-12 h-12 sm:w-14 sm:h-14 bg-ink text-cream rounded-full hover:bg-ink-hover transition-colors duration-200 flex items-center justify-center z-50">
     <fa-icon [icon]="['fas', 'share-nodes']" class="text-lg"></fa-icon>
   </button>

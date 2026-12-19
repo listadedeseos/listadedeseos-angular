@@ -6,13 +6,13 @@ import { AuthenticationService } from '../../apiConnection/authentication.servic
 import { CardComponent } from '../../components/card/card.component';
 import { ThemeConfig } from '../../enum/theme';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { ClipboardModule } from '@angular/cdk/clipboard';
 import { SteamComponent } from '../../components/steam/steam.component';
 import { AmazonComponent } from '../../components/amazon/amazon.component';
 import { ProductFormComponent } from '../../components/product-form/product-form.component';
 import { WishlistFormComponent } from '../../components/wishlist-form/wishlist-form.component';
 import { DatePipe } from '@angular/common';
 import { CustomDeleteComponent } from '../../components/customDelete/customDelete.component';
+import { ShareListComponent } from '../../components/share-list/share-list.component';
 import { SAUModalService } from '@some-angular-utils/modal';
 import { Subscription } from 'rxjs';
 import { ApiError } from '../../apiConnection/ErrorInterceptor';
@@ -21,7 +21,6 @@ import { ApiError } from '../../apiConnection/ErrorInterceptor';
   imports: [
     RouterModule,
     FontAwesomeModule,
-    ClipboardModule,
     CardComponent,
     SteamComponent,
     AmazonComponent,
@@ -378,8 +377,15 @@ export class WishListComponent {
     this.cdr.markForCheck()
   }
 
-  urlCopied() {
-    Utils.ToastUtils.success('Enlace copiado', 'El enlace de la lista de deseos ha sido copiado al portapapeles');
+  /**
+   * Opens the share dialog (link + copy + QR with the logo, and native share on supported devices).
+   * Replaces the old "copy to clipboard on click" so people see what they're sharing and get a QR.
+   */
+  openShareModal() {
+    const modalRef = this.sauModalService.open(ShareListComponent, { size: 'md' });
+    modalRef.componentInstance.url = this.getwishListUrl();
+    modalRef.componentInstance.name = this.wishlist?.name || 'Mi lista de deseos';
+    modalRef.result.then(() => { }, () => { });
   }
 
   openProductModal(id: number = 0) {

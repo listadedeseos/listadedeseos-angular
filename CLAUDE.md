@@ -152,6 +152,7 @@ src/
 │   ├── loading/
 │   ├── page-logged/           Layout wrapper (header + outlet + footer)
 │   ├── product-form/          Add/edit product modal
+│   ├── share-list/            Share dialog: link + copy + QR with logo, native share
 │   ├── socialNetworkAccess/   Google login button, etc.
 │   ├── steam/                 Steam wishlist widget
 │   ├── user-form/
@@ -923,3 +924,19 @@ which should run after each change to this repo and append an entry here.
   Karma `wish-list.counter.spec.ts` + `forgot-password.component.spec.ts` (22 en total) y E2E `forgot.spec.ts` +
   `misc.spec.ts` (69 en total). (`src/pages/{forgot-password,login,wish-list,contact,register}/*`, `src/index.html`,
   `src/app/app.routes.ts`, `src/utils/utils.ts`, `.github/workflows/pipeline.yml`, `e2e/*`)
+- 2026-12-19 (4) — **Mejoras de intuitividad (UX), partiendo de un mockup en Claude Design.** Solo frontend; sin
+  backend ni migración. Nuevo `ShareListComponent` (`src/components/share-list/`), que abren los botones "Compartir" de
+  la página de la lista (cabecera + flotante) vía `SAUModalService` (`WishListComponent.openShareModal()`, en lugar del
+  antiguo copiar-al-pulsar): muestra el enlace público con botón de copiar, un **código QR con el logo de la app en el
+  centro** (`qrcode@1.5.4`, corrección de errores nivel H para que el logo no estorbe; se dibuja en un `<canvas>`, el
+  logo sobre una placa blanca redondeada) y, en navegadores que lo soportan (sobre todo móvil), un botón "Compartir"
+  que abre la **hoja nativa del sistema** (`navigator.share`), con copia del enlace como respaldo en el resto. Se añadió
+  `qrcode` a `allowedCommonJsDependencies` en `angular.json`. El **estado vacío** de la lista es ahora una guía de
+  primer uso para el dueño (3 pasos numerados: añade productos → comparte el enlace → tus invitados reservan, +
+  "Añadir mi primer producto"/"Configurar lista"); un invitado en una lista vacía sigue viendo un "No hay productos"
+  breve. Login y registro muestran ahora el **logo + "Lista de Deseos"** en serif, en vez del "LISTA DE DESEOS" en
+  mayúsculas, coherente con cabecera y pie. Tests: Karma `share-list.component.spec.ts` (4 — detección de compartir
+  nativo, compartir nativo, copia de respaldo, toast/cierre; 26 en total) y E2E `e2e/share.spec.ts` (2 — modal de
+  compartir con enlace + QR, onboarding de lista vacía). Se quitó `ClipboardModule` de `WishListComponent` (ya no se usa
+  ahí; lo importa el modal). (`src/components/share-list/*`, `src/pages/wish-list/wish-list.component.{ts,html}`,
+  `src/pages/{login,register}/*.component.html`, `angular.json`, `package.json`)
