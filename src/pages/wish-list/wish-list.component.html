@@ -184,7 +184,7 @@
             }
           </a>
           @if(!item.isMain) {
-          <button (click)="deleteWishList(item.id)"
+          <button (click)="openDeleteWishListModal(item)"
             class="absolute top-2 right-2 w-6 h-6 bg-white border border-line hover:border-danger hover:text-danger text-muted rounded-full flex items-center justify-center transition-colors duration-200"
             title="Eliminar lista">
             <fa-icon [icon]="['fas', 'trash-can']" class="text-xs"></fa-icon>
@@ -311,7 +311,7 @@
         @for(item of products(); track item.id){
         <app-card class="motion-safe:animate-enter" [style.animation-delay.ms]="enterDelay($index)"
           [principalUrl]="item.url_product" [img]="item.url_preview" [name]="item.name" [price]="item.price"
-          [count]="item.count" principalLabelString="Comprar" [isReserved]="item.is_reserved" [isLogged]="isLogged"
+          [count]="item.count" principalLabelString="Comprar" [isReserved]="item.is_reserved" [isHidden]="!item.is_active" [isLogged]="isLogged"
           [isMyWishList]="isMyWishList" (toggleReserve)="reserveProduct(item.id)" (editProduct)="editProduct(item.id)"
           (deleteProduct)="openDeleteProductModal(item.id)">
         </app-card>

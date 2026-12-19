@@ -37,7 +37,8 @@ export class RegisterComponent {
       name: new FormControl('', [Validators.required]),
       surname: new FormControl('', [Validators.required]),
       email: new FormControl('', [Validators.required, Validators.email]),
-      password: new FormControl('', [Validators.required]),
+      // Min length matches the API's `min:8`, so a too-short password is caught before submitting
+      password: new FormControl('', [Validators.required, Validators.minLength(8)]),
       repassword: new FormControl('', [Validators.required]),
     
     }, { validators: this.passwordMatchValidator });

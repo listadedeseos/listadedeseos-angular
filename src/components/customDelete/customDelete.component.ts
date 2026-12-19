@@ -15,6 +15,8 @@ export class CustomDeleteComponent {
 
   @Input() id = 0;
   @Input() url = '';
+  @Input() title = 'Borrar producto';
+  @Input() message = '¿Deseas borrar este producto?';
 
   private modalRef = inject<ModalRef<CustomDeleteComponent>>(ModalRef);
 

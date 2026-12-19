@@ -355,28 +355,27 @@ export class WishListComponent {
     return value && !isNaN(Date.parse(value)) ? value : null
   }
 
-  deleteWishList(id: number) {
+  // Deleting a list takes its products and reservations with it, so it asks first
+  openDeleteWishListModal(wishList: any) {
+    const modalRef = this.sauModalService.open(CustomDeleteComponent, { size: 'md' });
+    modalRef.componentInstance.url = Utils.urls.wishlist;
+    modalRef.componentInstance.id = wishList.id;
+    modalRef.componentInstance.title = 'Borrar lista';
+    modalRef.componentInstance.message = `¿Deseas borrar la lista «${wishList.name}»? Se borrarán también sus productos y reservas, y no se puede deshacer.`;
+    modalRef.result.then(() => this.wishListDeleted(wishList), () => { });
+  }
+
+  private wishListDeleted(deleted: any) {
     // Doesn't touch `status`: deleting a list from "Mis listas" must not flash the product skeleton
-    this.apiService.deleteById(Utils.urls.wishlist, id).subscribe({
-      next: (value: any) => {
-        this.allWishList = [...this.allWishList.filter((wishList: any) => wishList.id != id)]
+    this.allWishList = this.allWishList.filter((wishList: any) => wishList.id != deleted.id)
 
-        if (this.uuid == value.wishList.uuid) {
+    if (this.wishListId == deleted.id) {
+      const mainUuid = this.allWishList.find((wishList: any) => wishList.isMain)?.uuid
+      this.router.navigateByUrl('/list/' + (mainUuid ?? ''));
+    }
 
-          let mainUuid = this.allWishList.find((wishList: any) => wishList.isMain)?.uuid
-
-          this.router.navigateByUrl('/list/' + (mainUuid ? mainUuid : ''));
-        }
-
-        Utils.ToastUtils.success('Lista eliminada', 'La lista de deseos ha sido eliminada correctamente')
-
-        this.cdr.markForCheck()
-        this.cdr.detectChanges()
-      },
-      error: () => {
-        Utils.ToastUtils.error('Error', 'No se ha podido eliminar la lista de deseos')
-      }
-    })
+    Utils.ToastUtils.success('Lista eliminada', 'La lista de deseos ha sido eliminada correctamente')
+    this.cdr.markForCheck()
   }
 
   urlCopied() {
@@ -425,13 +424,19 @@ export class WishListComponent {
     this.apiService.save(Utils.urls.product, '', id + '/reserve').subscribe({
       next: (value: any) => {
 
-        this.products.update(list => list.map(product =>
-          product.id == id ? { ...product, is_reserved: value.product.is_reserved } : product))
+        this.setReserved(id, value.product.is_reserved)
         Utils.reserveFeedback(!!value.product?.is_reserved, this.isMyWishList)
 
       },
-      error: () => Utils.reserveError(),
+      error: (error: ApiError) => {
+        if (Utils.reserveError(error)) this.setReserved(id, true)
+      },
     })
+  }
+
+  private setReserved(id: number, isReserved: boolean) {
+    this.products.update(list => list.map(product =>
+      product.id == id ? { ...product, is_reserved: isReserved } : product))
   }
 
   editProduct(id: number) {
@@ -526,37 +531,34 @@ export class WishListComponent {
   }
 
   calculateDateEndCounter(dateEnd: string) {
-    const now = new Date();
-    const endDate = new Date(dateEnd);
+    this.wishlist.date_end_counter = WishListComponent.counterText(dateEnd);
+    this.cdr.detectChanges()
+  }
+
+  // The deadline is the END of its day: a list stays live the whole day and only reads "Finalizado"
+  // once the day has passed. date_end comes as 'yyyy-MM-dd' from the API.
+  static counterText(dateEnd: string, now: Date = new Date()): string {
+    const endDate = new Date(dateEnd.includes('T') ? dateEnd : dateEnd + 'T23:59:59');
     const timeDiff = endDate.getTime() - now.getTime();
 
     if (timeDiff <= 0) {
-      this.wishlist.date_end_counter = 'Finalizado';
-      this.cdr.detectChanges();
-      return;
+      return 'Finalizado';
     }
 
-    // Calculate all time units
     const days = Math.floor(timeDiff / (1000 * 60 * 60 * 24));
     const hours = Math.floor((timeDiff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
     const minutes = Math.floor((timeDiff % (1000 * 60 * 60)) / (1000 * 60));
     const seconds = Math.floor((timeDiff % (1000 * 60)) / 1000);
 
-    // Build the counter string
-    let counterParts = [];
-
+    const counterParts: string[] = [];
     if (days > 0) {
       counterParts.push(`${days} día${days !== 1 ? 's' : ''}`);
     }
-
-    // Always show hours, minutes, and seconds
     counterParts.push(`${hours.toString().padStart(2, '0')}h`);
     counterParts.push(`${minutes.toString().padStart(2, '0')}m`);
     counterParts.push(`${seconds.toString().padStart(2, '0')}s`);
 
-    this.wishlist.date_end_counter = counterParts.join(' ');
-
-    this.cdr.detectChanges()
+    return counterParts.join(' ');
   }
 
 }

@@ -105,16 +105,21 @@ export class AmazonComponent {
   reserveGame(id: number) {
     this.apiService.save(Utils.urls.amazon, '', id + '/reserve').subscribe({
       next: (value: any) => {
-        const product = this.list.find((product: any) => product.id == id)
-        if (product) {
-          product.is_reserved = value.product.is_reserved
-          this.cdr.markForCheck()
-          this.cdr.detectChanges()
-        }
+        this.setReserved(id, value.product.is_reserved)
         Utils.reserveFeedback(!!value.product?.is_reserved, this.isMyWishList)
       },
-      error: () => Utils.reserveError(),
+      error: (error) => {
+        if (Utils.reserveError(error)) this.setReserved(id, true)
+      },
     })
+  }
+
+  private setReserved(id: number, isReserved: boolean) {
+    const product = this.list.find((product: any) => product.id == id)
+    if (product) {
+      product.is_reserved = isReserved
+      this.cdr.markForCheck()
+    }
   }
 
   onImageError(event: Event) {

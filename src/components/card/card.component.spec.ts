@@ -1,6 +1,22 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { faEyeSlash } from '@fortawesome/free-solid-svg-icons';
 import { CardComponent } from './card.component';
+
+describe('CardComponent hidden badge', () => {
+  it('marks products the guests cannot see', async () => {
+    TestBed.configureTestingModule({ imports: [CardComponent], providers: [provideZonelessChangeDetection()] });
+    TestBed.inject(FaIconLibrary).addIcons(faEyeSlash);
+    const fixture = TestBed.createComponent(CardComponent);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).not.toContain('Oculto');
+
+    fixture.componentRef.setInput('isHidden', true);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Oculto');
+  });
+});
 
 describe('CardComponent.formattedPrice', () => {
   let card: CardComponent;

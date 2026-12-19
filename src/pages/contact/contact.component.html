@@ -162,8 +162,8 @@
                 </div>
 
                 <!-- Botón de envío -->
-                <button type="submit"
-                        class="w-full py-3 bg-primary-500 text-white font-semibold rounded-lg hover:bg-primary-600 transition-colors duration-200">
+                <button type="submit" [disabled]="loading"
+                        class="w-full py-3 bg-primary-500 text-white font-semibold rounded-lg hover:bg-primary-600 transition-colors duration-200 disabled:opacity-60 disabled:cursor-not-allowed">
                     Enviar mensaje
                 </button>
             </form>

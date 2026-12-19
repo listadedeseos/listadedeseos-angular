@@ -49,9 +49,13 @@ export async function useBackend(page: Page) {
   await page.route(`${API}/**`, (route) => route.fallback({ url: route.request().url().replace(API, ISOLATED_API) }));
 }
 
-export function securityCode(email: string) {
+export const securityCode = (email: string) => readCode(email, 'security_code');
+export const pendingEmailCode = (email: string) => readCode(email, 'pending_email_code');
+export const passwordResetCode = (email: string) => readCode(email, 'password_reset_code');
+
+function readCode(email: string, column: string) {
   const script = `$pdo = new PDO('sqlite:' . $argv[1]);`
-    + `$query = $pdo->prepare('select security_code from user where email = ?');`
+    + `$query = $pdo->prepare('select ${column} from user where email = ?');`
     + `$query->execute([$argv[2]]); echo $query->fetchColumn();`;
   return execFileSync('php', [...PHP_ARGS, '-r', script, database, email]).toString().trim();
 }

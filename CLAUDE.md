@@ -12,7 +12,8 @@ can browse the list and mark items as "reserved" so gifts aren't duplicated. Lis
 items from a linked Steam wishlist or Amazon wishlist. There's a contact list feature and a public
 demo account (`/@admin/demo`).
 
-Backend is a separate REST API (not in this repo), consumed via `ApiService`. Local dev expects it at
+Backend is a separate Laravel REST API (sibling repo `../listadedeseos-laravel`, with its own mandatory
+`CLAUDE.md`; older changelog entries cite a previous path), consumed via `ApiService`. Local dev expects it at
 `http://localhost:8000/api/` (`src/environments/environment.ts`).
 
 ## Tech stack
@@ -162,7 +163,7 @@ src/
 │   ├── amazon/, steam/         Full-page Amazon/Steam browse views
 │   ├── contact/                Contact form + contact-list (private)
 │   ├── dashboard/              Public landing page
-│   ├── login/, register/, verify/   Auth flows
+│   ├── login/, register/, verify/, forgot-password/   Auth flows (forgot-password: recuperación por código)
 │   ├── profile/                User profile incl. clothing/shoe measurements
 │   ├── social-network/google-callback/   OAuth redirect handler
 │   ├── user/                   Account settings
@@ -888,3 +889,37 @@ which should run after each change to this repo and append an entry here.
   the `<section>` into the box, so `ThemeConfig.baseClasses.hero` no longer has `py-14`. Content below moves up with
   the collapse — intended, so the transition no longer has the 0-CLS property of the previous entry.
   (`src/pages/wish-list/wish-list.component.{ts,html}`, `src/enum/theme.ts`, `tailwind.config.js`)
+- 2026-12-19 — **Fixed reservation, visibility and account bugs, in both repos.** Backend rules are documented in the
+  Laravel `CLAUDE.md`; **deploying needs `php artisan migrate`**, backend before frontend.
+  Reserving a product someone else just took now answers 409: `Utils.reserveError(error)` returns true for it and the
+  card flips to reserved (products, Steam and Amazon). Products with "Producto visible" unchecked no longer reach
+  guests; the owner sees them with an "Oculto" badge (`CardComponent.isHidden`). Deleting a list from "Mis listas"
+  asks first, through `CustomDeleteComponent`, which takes `title`/`message` inputs. The admin user form's role is a
+  select, and saving persists `role`/`active` and keeps the measurements. Verification codes are 6 digits with 5
+  attempts per hour (429 has its own message). Changing your own email in the profile keeps the old one until the
+  code sent to the new address is entered in the "Confirma tu nuevo correo" panel (`pending_email`).
+  E2E: new tests for all of this, and 4 stale ones updated to the current reserve UI, name rules and skeleton.
+  (`src/utils/utils.ts`, `src/apiConnection/ApiService.ts`, `src/components/{card,customDelete,user-form,steam,amazon}/*`,
+  `src/pages/{wish-list,profile,verify}/*`, `e2e/*`)
+- 2026-12-19 (2) — **Segunda tanda de la revisión de seguridad**, con el grueso en el backend Laravel (ver su
+  `CLAUDE.md`); **no requiere migración**. En el front, la página de registro valida la contraseña con un mínimo de
+  8 caracteres (`Validators.minLength(8)`, igual que la API), con borde rojo y un mensaje bajo el campo cuando es
+  demasiado corta. Backend: `product/find`/`steam/find` acotados al propio usuario, registro con contraseña
+  obligatoria de 8+, claves JWT/Steam leídas por `config()` (a prueba de `config:cache`), y en Steam un juego
+  retirado ya no tumba la importación y el precio mostrado es el rebajado. Tests nuevos: Karma
+  `register.component.spec.ts` (2) y E2E "una contraseña demasiado corta no deja registrarse"; back
+  `SecurityFixesTest`/`SteamImportTest`. (`src/pages/register/register.component.{ts,html,spec.ts}`,
+  `e2e/registration.spec.ts`)
+- 2026-12-19 (3) — **Resto de la revisión en el front** (el grueso de reglas está en el backend Laravel; **requiere
+  `php artisan migrate`** por la recuperación de contraseña). Nueva página pública `/forgot-password`
+  (`src/pages/forgot-password/`): pide el correo, y con el código recibido fija una contraseña nueva (mínimo 8,
+  con confirmación); el enlace "¿Olvidaste tu contraseña?" del login (antes `href="#"`) y uno nuevo bajo la
+  contraseña apuntan ahí. La **fecha límite** ya no marca "Finalizado" durante su propio día: el día cuenta como
+  plazo vivo (`WishListComponent.counterText`, el final del día). El formulario de **contacto** ignora el doble
+  clic (guard + botón deshabilitado mientras envía). `index.html`: `lang="es"`, `meta description`/Open Graph y
+  Google Analytics con **Consent Mode por defecto denegado** (no rastrea sin consentimiento). Un usuario normal que
+  abre una página de admin ya **no pierde la sesión** (la API responde 403 y el `ErrorInterceptor` solo cierra
+  sesión en 401). El pipeline corre los tests unitarios y no despliega si fallan (sin verificar en Actions). Tests:
+  Karma `wish-list.counter.spec.ts` + `forgot-password.component.spec.ts` (22 en total) y E2E `forgot.spec.ts` +
+  `misc.spec.ts` (69 en total). (`src/pages/{forgot-password,login,wish-list,contact,register}/*`, `src/index.html`,
+  `src/app/app.routes.ts`, `src/utils/utils.ts`, `.github/workflows/pipeline.yml`, `e2e/*`)

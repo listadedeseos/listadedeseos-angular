@@ -12,6 +12,10 @@ export namespace Utils {
         loginGoogleCallback: Utils.base + 'login-google/callback',
         user: Utils.base + 'user',
         userVerify: Utils.base + 'user/verify',
+        userEmailVerify: Utils.base + 'user/email/verify',
+        userEmailPending: Utils.base + 'user/email/pending',
+        userPasswordForgot: Utils.base + 'user/password/forgot',
+        userPasswordReset: Utils.base + 'user/password/reset',
         wishlist: Utils.base + 'wishlist',
         wishlistUser: Utils.base + 'wishlist/user',
         product: Utils.base + 'product',
@@ -48,8 +52,15 @@ export namespace Utils {
         }
     }
 
-    export function reserveError(): void {
+    // Returns whether the product turned out to be taken (409: another guest reserved it after this page
+    // loaded), so the caller can show it as reserved
+    export function reserveError(error?: { status?: number }): boolean {
+        if (error?.status === 409) {
+            ToastUtils.error('Se te han adelantado', 'Otra persona ya ha reservado este regalo. Elige otro, por favor.');
+            return true;
+        }
         ToastUtils.error('No se ha podido reservar', 'Inténtalo de nuevo en un momento.');
+        return false;
     }
 
     // Toast utilities with proper service access

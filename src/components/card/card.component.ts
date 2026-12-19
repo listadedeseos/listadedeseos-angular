@@ -33,6 +33,8 @@ export class CardComponent {
   @Input() public isMyWishList: boolean = false;
 
   @Input() public isReserved: boolean | undefined;
+  // "Producto visible" unchecked: the API only sends these to the owner and admins
+  @Input() public isHidden: boolean = false;
 
   @Output() public toggleReserve = new EventEmitter<number>()
   @Output() public editProduct = new EventEmitter<any>()

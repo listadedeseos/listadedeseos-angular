@@ -1,6 +1,6 @@
 import { expect as baseExpect, Page } from '@playwright/test';
 import { API, test } from './helpers';
-import { ISOLATED_API, startBackend, stopBackend, useBackend } from './isolated-backend';
+import { ISOLATED_API, pendingEmailCode, startBackend, stopBackend, useBackend } from './isolated-backend';
 
 // The app is zoneless: anything an async handler changes only shows if it asks for change detection.
 // Every test here checks the screen after each action, inside one document: no reload hides a stale view.
@@ -13,6 +13,8 @@ const modal = (page: Page) => page.locator('sau-modal');
 const accept = (page: Page) => modal(page).getByRole('button', { name: 'Aceptar' }).click();
 const card = (page: Page, name: string) => page.locator('app-card').filter({ hasText: name });
 const productCount = (page: Page) => page.getByRole('heading', { name: 'Productos' }).locator('xpath=following-sibling::span[1]');
+// The skeleton shows "00" there until the list arrives
+const LOADED_COUNT = /^[1-9]\d*$/;
 const header = (page: Page) => page.locator('app-header');
 
 async function login(page: Page, { email, password } = ADMIN) {
@@ -61,7 +63,7 @@ test.describe('lista de deseos', () => {
     await watchDocument(page);
     await goTo(page, '/list');
     await expect(page.getByRole('heading', { name: 'Mis listas' })).toBeVisible();
-    await expect(productCount(page)).not.toHaveText('0');
+    await expect(productCount(page)).toHaveText(LOADED_COUNT);
     const before = Number(await productCount(page).innerText());
 
     await page.getByRole('button', { name: 'Añadir producto' }).first().click();
@@ -83,10 +85,18 @@ test.describe('lista de deseos', () => {
     await expect(card(page, 'Lámpara de pie')).toContainText('45,00');
 
     await page.getByRole('button', { name: /Mostrar reservas/ }).click();
-    await card(page, 'Lámpara de pie').getByTitle('Reservar producto').click();
-    await expect(card(page, 'Lámpara de pie').getByTitle('Eliminar reserva')).toBeVisible();
-    await card(page, 'Lámpara de pie').getByTitle('Eliminar reserva').click();
-    await expect(card(page, 'Lámpara de pie').getByTitle('Reservar producto')).toBeVisible();
+    await card(page, 'Lámpara de pie').getByRole('button', { name: 'Marcar reservado' }).click();
+    await expect(card(page, 'Lámpara de pie').getByRole('button', { name: 'Quitar reserva' })).toBeVisible();
+
+    // editing a reserved product keeps its reservation
+    await card(page, 'Lámpara de pie').getByTitle('Editar producto').click();
+    await expect(modal(page).locator('[formcontrolname=name]')).toHaveValue('Lámpara de pie');
+    await expect(modalBusy(page)).toHaveCount(0);
+    await modal(page).locator('[formcontrolname=price]').fill('50');
+    await accept(page);
+    await expect(card(page, 'Lámpara de pie')).toContainText('50,00');
+    await card(page, 'Lámpara de pie').getByRole('button', { name: 'Quitar reserva' }).click();
+    await expect(card(page, 'Lámpara de pie').getByRole('button', { name: 'Marcar reservado' })).toBeVisible();
 
     await card(page, 'Lámpara de pie').getByTitle('Eliminar producto').click();
     await accept(page);
@@ -128,7 +138,15 @@ test.describe('lista de deseos', () => {
     await expect(page.getByText('Navidad').first()).toBeVisible();
 
     const tileBox = page.locator('div').filter({ has: page.getByRole('link', { name: /Verano/ }) }).last();
+    // it asks first, and cancelling keeps the list
     await tileBox.getByTitle('Eliminar lista').click();
+    await expect(modal(page)).toContainText('¿Deseas borrar la lista «Verano»?');
+    await modal(page).getByRole('button', { name: 'Cancelar' }).click();
+    await expect(modal(page)).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Verano/ })).toBeVisible();
+
+    await tileBox.getByTitle('Eliminar lista').click();
+    await accept(page);
     await expect(page.getByRole('link', { name: /Verano/ })).toHaveCount(0);
     await expect(page).toHaveURL(/\/list\//);
     await expectNoReload(page);
@@ -139,11 +157,10 @@ test.describe('lista de deseos', () => {
     await page.goto('/list');
     await page.getByRole('button', { name: 'Nueva lista' }).click();
 
-    // the API only accepts alphanumeric names
-    await modal(page).locator('[formcontrolname=name]').fill('Mi lista con espacios');
+    await modal(page).locator('[formcontrolname=name]').fill('Lista @ rara');
     await accept(page);
 
-    await expect(page.locator('body')).toContainText(/no se ha podido|error|no válido/i);
+    await expect(modal(page)).toContainText('Solo letras, números, espacios y guiones');
     await expect(modalBusy(page)).toHaveCount(0);
 
     await modal(page).locator('[formcontrolname=name]').fill('Corregida');
@@ -155,7 +172,7 @@ test.describe('lista de deseos', () => {
   test('si falla guardar o borrar un producto avisa y nada queda bloqueado', async ({ page }) => {
     await login(page);
     await page.goto('/list');
-    await expect(productCount(page)).not.toHaveText('0');
+    await expect(productCount(page)).toHaveText(LOADED_COUNT);
     const count = await productCount(page).innerText();
 
     const failOn = (method: string) => page.route(`${API}/product**`, (route) => route.request().method() === method
@@ -190,15 +207,81 @@ test.describe('lista de deseos', () => {
     await expect(page.getByRole('link', { name: 'Temporal' })).toBeVisible();
 
     await page.locator('div').filter({ has: page.getByRole('link', { name: 'Temporal' }) }).last().getByTitle('Eliminar lista').click();
+    await accept(page);
 
     await expect(page.getByRole('link', { name: 'Temporal' })).toHaveCount(0);
     await expect(page).not.toHaveURL(new RegExp(list.uuid));
-    await expect(productCount(page)).not.toHaveText('0');
+    await expect(productCount(page)).toHaveText(LOADED_COUNT);
     await expectNoReload(page);
   });
 });
 
+test.describe('invitados', () => {
+  const addProduct = async (data: object) => {
+    const token = await apiLogin(USER);
+    const list = (await api(token, 'GET', 'wishlist')).wishlists[0];
+    return (await api(token, 'POST', 'product', { wish_list_id: list.id, url_product: null, url_preview: null, price: null, ...data })).product;
+  };
+
+  test('si otro se adelanta, avisa y la tarjeta pasa a reservada', async ({ page }) => {
+    const product = await addProduct({ name: 'Disputado', is_active: true });
+    await page.goto('/@usuario');
+    await expect(card(page, 'Disputado')).toBeVisible();
+
+    await api(null, 'PUT', `product/${product.id}/reserve`); // another guest, meanwhile
+
+    await card(page, 'Disputado').getByRole('button', { name: 'Lo regalo yo' }).click();
+    await page.getByRole('button', { name: 'Sí, lo regalo yo' }).click();
+    await expect(page.getByText('Se te han adelantado').first()).toBeVisible();
+    await expect(page.getByText('¡Reservado!')).toHaveCount(0);
+    await expect(card(page, 'Disputado').getByText('Ya lo regala alguien')).toBeVisible();
+  });
+
+  test('un producto oculto solo lo ve su dueño, marcado como oculto', async ({ page }) => {
+    await addProduct({ name: 'Secreto', is_active: false });
+    await page.goto('/@usuario');
+    await expect(card(page, 'Mochila')).toBeVisible();
+    await expect(card(page, 'Secreto')).toHaveCount(0);
+
+    await login(page, USER);
+    await page.goto('/list');
+    await expect(card(page, 'Secreto')).toContainText('Oculto');
+    await expect(card(page, 'Mochila')).not.toContainText('Oculto');
+  });
+});
+
 test.describe('perfil', () => {
+  test('el correo nuevo no se aplica hasta confirmar el código', async ({ page }) => {
+    await login(page, USER);
+    await goTo(page, '/profile');
+    await expect(page.locator('[formcontrolname=email]')).toHaveValue(USER.email);
+    const requestChange = async (email: string) => {
+      await page.locator('[formcontrolname=email]').fill(email);
+      await page.getByRole('button', { name: 'Guardar cambios' }).click();
+      await expect(page.getByRole('heading', { name: 'Confirma tu nuevo correo' })).toBeVisible();
+      await expect(page.locator('[formcontrolname=email]')).toHaveValue(USER.email);
+    };
+
+    await requestChange('equivocado@example.com');
+    await page.getByRole('button', { name: 'Cancelar cambio' }).click();
+    await expect(page.getByRole('heading', { name: 'Confirma tu nuevo correo' })).toHaveCount(0);
+
+    await requestChange('nuevo@example.com');
+    await page.getByLabel('Código de confirmación').fill('mal');
+    await page.getByRole('button', { name: 'Confirmar correo' }).click();
+    await expect(page.getByText('Código incorrecto')).toBeVisible();
+
+    await page.getByLabel('Código de confirmación').fill(pendingEmailCode(USER.email));
+    await page.getByRole('button', { name: 'Confirmar correo' }).click();
+    await expect(page.locator('[formcontrolname=email]')).toHaveValue('nuevo@example.com');
+    await expect(page.getByRole('heading', { name: 'Confirma tu nuevo correo' })).toHaveCount(0);
+
+    // restored for the other tests (an admin changes it directly)
+    const admin = await apiLogin();
+    const user = (await api(admin, 'GET', 'user?limit=100')).list.find((u: any) => u.username === 'usuario');
+    await api(admin, 'PUT', `user/${user.id}`, { username: 'usuario', name: 'Usuario', surname: 'Prueba', email: USER.email });
+  });
+
   test('carga los datos, avisa de errores y al guardar actualiza la cabecera', async ({ page }) => {
     await login(page, USER);
     await watchDocument(page);
@@ -268,9 +351,13 @@ test.describe('administración', () => {
 
     await modal(page).locator('[formcontrolname=email]').fill('temporal@example.com');
     await modal(page).locator('[formcontrolname=name]').fill('Renombrado');
+    await modal(page).locator('[formcontrolname=role]').selectOption({ label: 'Administrador' });
+    await modal(page).locator('[formcontrolname=active]').check();
     await accept(page);
     await expect(modal(page)).toHaveCount(0);
     await expect(row).toContainText('Renombrado');
+    await expect(row).toContainText(/admin/i);
+    await expect(row).not.toContainText('Inactivo');
 
     await row.getByRole('button').last().click();
     await accept(page);

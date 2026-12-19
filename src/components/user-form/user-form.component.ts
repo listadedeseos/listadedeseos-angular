@@ -56,7 +56,7 @@ export class UserFormComponent {
       name: new FormControl('', [Validators.required]),
       surname: new FormControl('', [Validators.required]),
       email: new FormControl('', [Validators.required, Validators.email]),
-      role: new FormControl(''),
+      role: new FormControl(null),
       password: new FormControl(''),
       main_wish_list_id: new FormControl(''), // accounts have no list until they're verified
       active: new FormControl(false),
@@ -112,7 +112,9 @@ export class UserFormComponent {
           this.modalRef.close(response);
         },
         error: (error: any) => {
-          Utils.ToastUtils.error('Error', 'No se ha podido guardar el usuario. Revisa que el usuario y el correo no estén en uso.');
+          // 409: an admin can't disable or demote their own account (the API's message is in Spanish)
+          Utils.ToastUtils.error('Error', error?.status === 409 ? error.message
+            : 'No se ha podido guardar el usuario. Revisa que el usuario y el correo no estén en uso.');
           this.loading = false;
           this.cdr.markForCheck();
         },

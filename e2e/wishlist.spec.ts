@@ -56,6 +56,7 @@ test('crear lista, añadir, editar y borrar un producto, y borrar la lista', asy
     // Borrar lista
     await page.locator('div').filter({ has: page.getByRole('link', { name: listName }) }).last()
       .getByTitle('Eliminar lista').click();
+    await page.locator('sau-modal').getByRole('button', { name: 'Aceptar' }).click();
     await expect(page.getByRole('link', { name: listName })).toHaveCount(0);
     created.pop();
 
@@ -91,11 +92,12 @@ test.describe('lista compartida', () => {
     await expect(card).toBeVisible();
     await expect(card.getByTitle('Editar producto')).toHaveCount(0);
 
-    await card.getByTitle('Reservar producto').click();
-    await expect(card.getByTitle('Reservado')).toBeVisible();
+    await card.getByRole('button', { name: 'Lo regalo yo' }).click();
+    await page.getByRole('button', { name: 'Sí, lo regalo yo' }).click();
+    await expect(card.getByText('Ya lo regala alguien')).toBeVisible();
 
     await page.reload();
-    await expect(page.locator('app-card').getByTitle('Reservado')).toBeVisible();
+    await expect(card.getByText('Ya lo regala alguien')).toBeVisible();
     expect(errors).toEqual([]);
   });
 

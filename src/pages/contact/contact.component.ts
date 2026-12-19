@@ -53,6 +53,7 @@ export class ContactComponent {
   }
 
   onSubmit() {
+    if (this.loading) { return; } // a quick double click used to send the message twice
     if (this.saveForm.valid) {
       this.loading = true;
 

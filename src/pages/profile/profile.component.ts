@@ -27,6 +27,9 @@ export class ProfileComponent {
     currentUser: User;
     showPasswordField = false;
     wishlists: any;
+    // New address waiting for the code sent to it; until then the account keeps the old one
+    pendingEmail = '';
+    emailCodeError = '';
 
     constructor(
         private formBuilder: FormBuilder,
@@ -93,6 +96,7 @@ export class ProfileComponent {
             next: (response: any) => {
                 const userData = response.user;
                 this.profileForm.patchValue(userData);
+                this.pendingEmail = userData.pending_email ?? '';
                 this.getWishLists();
             },
             error: (error) => {
@@ -139,6 +143,11 @@ export class ProfileComponent {
             next: (response: any) => {
                 this.success = 'Perfil actualizado correctamente';
                 this.loading = false;
+                if (response?.email_change_requested) {
+                    this.pendingEmail = response.user.pending_email;
+                    this.emailCodeError = '';
+                    this.profileForm.patchValue({ email: response.user.email });
+                }
                 this.cdr.detectChanges();
                 this.submitted = false;
 
@@ -178,16 +187,51 @@ export class ProfileComponent {
 
                 Utils.ToastUtils.success('Perfil actualizado', 'Tu perfil ha sido actualizado correctamente.');
 
-                this.router.navigate(['/']);
+                // A new email still has to be confirmed here with its code
+                if (!response?.email_change_requested) {
+                    this.router.navigate(['/']);
+                }
             },
             error: (error) => {
-                this.error = error.error?.message || 'Error al actualizar el perfil. Inténtalo de nuevo.';
+                // These two come from the API in Spanish (too many email changes / the code couldn't be sent)
+                this.error = [429, 503].includes(error.body?.code) ? error.message
+                    : 'Error al actualizar el perfil. Inténtalo de nuevo.';
                 this.loading = false;
                 this.cdr.detectChanges();
 
                 // Scroll to top to show error message
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
+        });
+    }
+
+    confirmEmail(code: string) {
+        this.emailCodeError = '';
+        this.apiService.save(Utils.urls.userEmailVerify, { security_code: code.trim() }).subscribe({
+            next: (response: any) => {
+                this.pendingEmail = '';
+                this.profileForm.patchValue({ email: response.user.email });
+                Utils.ToastUtils.success('Correo actualizado', 'Ya puedes entrar con ' + response.user.email);
+                this.cdr.markForCheck();
+            },
+            error: (error) => {
+                this.emailCodeError = error.status === 429 ? 'Demasiados intentos. Vuelve a probar dentro de una hora.'
+                    : error.status === 409 ? 'Ese correo ya lo usa otra cuenta.'
+                    : error.status === 404 ? 'Código incorrecto'
+                    : 'No se ha podido confirmar el correo. Inténtalo de nuevo.';
+                this.cdr.markForCheck();
+            },
+        });
+    }
+
+    cancelEmailChange() {
+        this.apiService.delete(Utils.urls.userEmailPending).subscribe({
+            next: () => {
+                this.pendingEmail = '';
+                this.emailCodeError = '';
+                this.cdr.markForCheck();
+            },
+            error: () => Utils.ToastUtils.error('Error', 'No se ha podido cancelar el cambio de correo.'),
         });
     }
 

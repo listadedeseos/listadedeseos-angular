@@ -2,6 +2,7 @@ import { ChangeDetectorRef, Component } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../apiConnection/ApiService';
+import { ApiError } from '../../apiConnection/ErrorInterceptor';
 import { AuthenticationService } from '../../apiConnection/authentication.service';
 import { Utils } from '../../utils/utils';
 import { LoadingComponent } from '../../components/loading/loading.component';
@@ -22,7 +23,7 @@ export class VerifyComponent {
 
   form: FormGroup = new FormGroup({});
 
-  error = false;
+  error = '';
 
   constructor(
     private router: Router,
@@ -53,15 +54,15 @@ export class VerifyComponent {
           this.authenticationService.setSession(data.user, data.token);
           this.router.navigate([this.authenticationService.consumeReturnUrl()]);
         },
-        error: () => {
+        error: (error: ApiError) => {
           this.loading = false;
-          this.error = true
+          this.error = error.status === 429 ? 'Demasiados intentos. Vuelve a probar dentro de una hora.' : 'Código incorrecto';
           this.cdr.markForCheck();
         }
       })
 
     } else {
-      this.error = true;
+      this.error = 'Código incorrecto';
     }
   }
 }

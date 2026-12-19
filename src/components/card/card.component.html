@@ -15,6 +15,16 @@
     </div>
   }
 
+  @if (isHidden) {
+    <div class="absolute top-3 left-3 z-20">
+      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-ink/85 text-cream text-[11px] font-bold"
+        title="Tus invitados no ven este producto">
+        <fa-icon [icon]="['fas', 'eye-slash']"></fa-icon>
+        Oculto
+      </span>
+    </div>
+  }
+
   <!-- Etiqueta "Reservado" sobre la imagen: se ve de un vistazo qué está cogido -->
   @if(showReserveUi && isReserved) {
     <div class="absolute top-3 right-3 z-20 animate-scaleadd">

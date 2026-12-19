@@ -111,3 +111,19 @@ test('quien no verificó y entra con su contraseña va a poner el código', asyn
   await expectLoggedIn(page, 'anapendiente');
   await expectWorkingSession(page);
 });
+
+test('una contraseña demasiado corta no deja registrarse', async ({ page }) => {
+  await page.goto('/login');
+  await page.locator('a[href="/register"]').first().click();
+  await page.locator('[formcontrolname=name]').fill('Ana');
+  await page.locator('[formcontrolname=surname]').fill('Prueba');
+  await page.locator('[formcontrolname=username]').fill('anacorta');
+  await page.locator('[formcontrolname=email]').fill('anacorta@example.com');
+  await page.locator('[formcontrolname=password]').fill('corta');
+  await page.locator('[formcontrolname=repassword]').fill('corta');
+  await page.locator('button[type=submit]').click();
+
+  // Stays on the register page with an inline message; nothing is sent, so no account is created
+  await expect(page.getByText('La contraseña debe tener al menos 8 caracteres')).toBeVisible();
+  await expect(page).toHaveURL(/\/register/);
+});

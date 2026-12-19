@@ -24,3 +24,11 @@ describe('Utils.stripUsernameAt', () => {
     expect(() => Utils.stripUsernameAt(null)).not.toThrow();
   });
 });
+
+describe('Utils.reserveError', () => {
+  it('only reports the product as taken on a 409', () => {
+    expect(Utils.reserveError({ status: 409 })).toBeTrue();
+    expect(Utils.reserveError({ status: 500 })).toBeFalse();
+    expect(Utils.reserveError()).toBeFalse();
+  });
+});

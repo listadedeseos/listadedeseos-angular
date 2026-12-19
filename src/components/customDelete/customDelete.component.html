@@ -2,7 +2,7 @@
     <!-- Modal header -->
     <div class="flex items-center gap-3 justify-between border-b border-line-soft px-6 py-[18px] bg-white">
         <h3 class="font-serif font-medium text-xl text-ink">
-            Borrar producto
+            {{title}}
         </h3>
 
         <button type="button"
@@ -16,7 +16,7 @@
     <div class="p-6 min-h-[200px]">
         <section class="flex flex-col items-center text-center">
             <fa-icon [icon]="['fas', 'trash-can']" class="text-4xl text-danger"></fa-icon>
-            <p class="text-muted text-base mt-2.5">¿Deseas borrar este producto?</p>
+            <p class="text-muted text-base mt-2.5">{{message}}</p>
         </section>
     </div>
 

@@ -26,6 +26,33 @@
         </div>
         }
 
+        <!-- Cambio de correo pendiente: no se aplica hasta escribir el código enviado a la dirección nueva -->
+        @if(pendingEmail){
+        <form class="mb-6 bg-white border border-line-card rounded-xl p-6" (submit)="$event.preventDefault(); confirmEmail(emailCode.value)">
+            <h2 class="font-serif font-medium text-xl text-ink">Confirma tu nuevo correo</h2>
+            <p class="text-sm text-muted mt-1 break-words">
+                Hemos enviado un código a <strong class="text-ink">{{ pendingEmail }}</strong>. Hasta que lo escribas aquí, tu cuenta sigue con el correo anterior.
+            </p>
+            <div class="mt-4 flex flex-wrap items-center gap-2.5">
+                <input #emailCode type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="XXXXXX"
+                    aria-label="Código de confirmación"
+                    class="w-32 px-3 py-2.5 border border-line rounded-lg bg-white text-ink"
+                    [class.border-danger]="emailCodeError">
+                <button type="submit"
+                    class="px-4.5 py-2.5 bg-primary-500 text-white font-semibold rounded-lg hover:bg-primary-600 transition-colors duration-200">
+                    Confirmar correo
+                </button>
+                <button type="button" (click)="cancelEmailChange()"
+                    class="px-4.5 py-2.5 border border-line-strong text-ink font-semibold rounded-lg hover:border-ink transition-colors duration-200 bg-transparent">
+                    Cancelar cambio
+                </button>
+            </div>
+            @if(emailCodeError){
+            <p class="text-danger-text text-xs mt-1.5" role="alert">{{ emailCodeError }}</p>
+            }
+        </form>
+        }
+
         <form [formGroup]="profileForm" (ngSubmit)="onSubmit()">
             <div class="border border-line-card rounded-xl bg-white overflow-hidden">
 

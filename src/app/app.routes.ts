@@ -5,6 +5,7 @@ import { AmazonPage } from '../pages/amazon/amazon.component';
 import { ContactListComponent } from '../pages/contact/contact-list/contact-list.component';
 import { ContactComponent } from '../pages/contact/contact.component';
 import { DashboardComponent } from '../pages/dashboard/dashboard.component';
+import { ForgotPasswordComponent } from '../pages/forgot-password/forgot-password.component';
 import { LoginComponent } from '../pages/login/login.component';
 import { ProductStatsComponent } from '../pages/product-stats/product-stats.component';
 import { ProfileComponent } from '../pages/profile/profile.component';
@@ -41,6 +42,7 @@ export const routes: Routes = [
     { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
     { path: 'login', component: LoginComponent },
     { path: 'register', component: RegisterComponent },
+    { path: 'forgot-password', component: ForgotPasswordComponent },
     { path: 'verify/:userId', component: VerifyComponent },
   
     { path: 'login-google/callback', component: SocialNetworkGoogleCallbackComponent },
